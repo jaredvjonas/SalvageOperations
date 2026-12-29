@@ -113,42 +113,11 @@ namespace SalvageOperations.Patches
         }
     }
 
-    [HarmonyPatch(typeof(SimGameState), "BuildSimGameStatsResults")]
-    public static class SimGameState_BuildSimGameStatsResults_Patch
+    // One relabelling pass over the finished entries, for the base game's BuildSimGameResults and for CustomDeploy's
+    // replacement of it alike. BuildSimGameStatsResults must not be patched as well: every part would be listed twice.
+    [HarmonyPatch(typeof(SimGameState), "BuildSimGameResults", new[] { typeof(SimGameEventResult[]), typeof(GameContext), typeof(SimGameStatDescDef.DescriptionTense?), typeof(Pilot) })]
+    public static class SimGameState_BuildSimGameResults_Patch
     {
-        public static void Postfix(List<ResultDescriptionEntry> __result, SimGameStat[] stats, GameContext context, string prefix)
-        {
-            var sim = UnityGameInstance.BattleTechGame.Simulation;
-            if (Main.Settings.DependsOnArgoUpgrade && !sim.PurchasedArgoUpgrades.Contains(Main.Settings.ArgoUpgrade))
-                return;
-
-            if (stats.All(stat => !stat.name.StartsWith("Item.MECHPART.") && !stat.name.StartsWith("Item.MechDef.")))
-                return;
-
-            // remove blank result descriptions
-            var removeResultDescription = new List<ResultDescriptionEntry>();
-            foreach (var descriptionEntry in __result)
-            {
-                if (descriptionEntry.Text.ToString(false).Contains("[[DM.SimGameStatDescDefs[], ]]"))
-                    removeResultDescription.Add(descriptionEntry);
-            }
-
-            foreach (var entry in removeResultDescription)
-                __result.Remove(entry);
-
-            // add "real" descriptions for MECHPARTs or MechDefs
-            var gameContext = new GameContext(context);
-            foreach (var stat in stats)
-            {
-                if (!stat.name.StartsWith("Item.MECHPART.") && !stat.name.StartsWith("Item.MechDef."))
-                    continue;
-
-                var text = DescribeStat(sim, stat.name, stat.value);
-                __result.Add(new ResultDescriptionEntry(new Text(
-                    $"{prefix} {Interpolator.Interpolate(text, gameContext, false)}"), gameContext, stat.name));
-            }
-        }
-
         // resolve names directly: the [[DM.MechDefs[...]]] interpolation comes back blank
         internal static string DescribeStat(SimGameState sim, string statName, string value)
         {
@@ -170,13 +139,7 @@ namespace SalvageOperations.Patches
             }
             return "";
         }
-    }
 
-    // CustomDeploy's prefix replaces BuildSimGameResults with its own copy that never calls
-    // BuildSimGameStatsResults, so the patch above never fires; relabel the finished entries here instead
-    [HarmonyPatch(typeof(SimGameState), "BuildSimGameResults", new[] { typeof(SimGameEventResult[]), typeof(GameContext), typeof(SimGameStatDescDef.DescriptionTense?), typeof(Pilot) })]
-    public static class SimGameState_BuildSimGameResults_Patch
-    {
         public static void Postfix(List<ResultDescriptionEntry> __result, SimGameEventResult[] resultsList)
         {
             var sim = UnityGameInstance.BattleTechGame.Simulation;
@@ -202,7 +165,8 @@ namespace SalvageOperations.Patches
             {
                 if (entry?.statName == null || !values.TryGetValue(entry.statName, out var value))
                     continue;
-                entry.Text = new Text($"• {SimGameState_BuildSimGameStatsResults_Patch.DescribeStat(sim, entry.statName, value)}\n");
+                var bullet = entry.Text != null && entry.Text.ToString(false).TrimStart().StartsWith("•") ? "• " : "";
+                entry.Text = new Text($"{bullet}{DescribeStat(sim, entry.statName, value)}\n");
             }
         }
     }
