@@ -64,7 +64,7 @@ namespace SalvageOperations.Patches
                 if (mechParts < Main.Settings.MinimumPartsForSalvage)
                     mechParts = Main.Settings.MinimumPartsForSalvage;
 
-                Main.HBSLog.Log($"= floor({bits}) = {mechParts}");
+                Main.HBSLog.Log($"{mechDef.Description.Id}: {mechParts} part(s) (intact locations worth {bits:0.##})");
                 if (mechParts < Main.Settings.MinimumPartsForSalvage)
                     mechParts = Main.Settings.MinimumPartsForSalvage;
 
